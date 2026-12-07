@@ -1,0 +1,25 @@
+{
+  "name": "starshot-vs",
+  "version": "0.1.0",
+  "private": true,
+  "description": "スマホとPCのブラウザで遊べる1vs1オンライン対戦シューティング（MVP）",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.1"
+  },
+  "overrides": {
+    "ws": "^8.23.1"
+  }
+}
