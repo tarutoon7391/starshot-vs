@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#060a18">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>StarShot VS</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffd84d' d='M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7.1L12 17.3 5.8 21l1.6-7.1L2 9.2l7.1-.6z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="mode-key">
+  <main id="app">
+
+    <!-- ロビー：題名と合言葉だけ -->
+    <section class="screen active" id="screen-lobby">
+      <div class="panel lobby">
+        <h1 class="logo">StarShot<span>VS</span></h1>
+        <p class="tagline">1vs1 オンライン対戦シューティング</p>
+        <form id="join-form" autocomplete="off">
+          <label for="password">部屋の合言葉</label>
+          <input id="password" name="password" type="text" maxlength="16" placeholder="相手と同じ合言葉" enterkeyhint="go" autocapitalize="off" spellcheck="false">
+          <button class="btn primary" type="submit" id="join-btn">入室する</button>
+        </form>
+        <p class="msg" id="lobby-msg" role="alert"></p>
+        <nav class="menu">
+          <button class="btn ghost" type="button" data-goto="howto">遊び方</button>
+        </nav>
+      </div>
+    </section>
+
+    <!-- 遊び方 -->
+    <section class="screen" id="screen-howto">
+      <div class="panel howto">
+        <h2>遊び方</h2>
+        <ul class="rules">
+          <li>先に相手へ<strong>1発</strong>当てたほうが勝ち。</li>
+          <li>中央を流れる箱を撃つと星が出て、自分の陣地へ落ちてくる。触れると取得。</li>
+          <li>星<strong data-cfg="unlock2">2</strong>個でスキル2、星<strong data-cfg="unlock3">4</strong>個でスキル3が使える。</li>
+        </ul>
+        <div class="keys">
+          <h3>PC</h3>
+          <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 矢印キー：移動</p>
+          <p><kbd>Space</kbd> / <kbd>J</kbd>：ショット</p>
+          <p><kbd>K</kbd> <kbd>L</kbd> <kbd>;</kbd>：スキル1〜3</p>
+          <h3>スマホ</h3>
+          <p>左下をなぞって移動、右下のボタンでショットとスキル。</p>
+        </div>
+        <button class="btn ghost" type="button" data-goto="lobby">もどる</button>
+      </div>
+    </section>
+
+    <!-- 相手待ち -->
+    <section class="screen" id="screen-waiting">
+      <div class="panel waiting">
+        <p class="label">合言葉</p>
+        <p class="room-name" id="waiting-room"></p>
+        <div class="spinner" aria-hidden="true"></div>
+        <p>相手の入室を待っています…</p>
+        <p class="msg" id="waiting-msg" role="status"></p>
+        <button class="btn ghost" type="button" data-action="leave">退出する</button>
+      </div>
+    </section>
+
+    <!-- キャラ選択 -->
+    <section class="screen" id="screen-select">
+      <div class="select-wrap">
+        <h2>キャラを選ぶ</h2>
+        <div class="cards" id="char-cards"></div>
+        <div class="panel detail" id="char-detail"></div>
+        <div class="select-footer">
+          <p class="status" id="select-status">相手：選択中…</p>
+          <div class="row">
+            <button class="btn ghost" type="button" data-action="leave">退出</button>
+            <button class="btn primary" type="button" id="confirm-btn" disabled>決定</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 試合 -->
+    <section class="screen" id="screen-game">
+      <header id="hud">
+        <div class="hud-side me">
+          <span class="hud-name">あなた</span>
+          <span class="hud-stars" id="hud-my-stars">★0</span>
+        </div>
+        <div class="hud-skills" id="hud-skills">
+          <div class="chip" data-skill="1"><span class="chip-key" data-key="K" data-touch="1">K</span><span class="chip-val">-</span></div>
+          <div class="chip" data-skill="2"><span class="chip-key" data-key="L" data-touch="2">L</span><span class="chip-val">-</span></div>
+          <div class="chip" data-skill="3"><span class="chip-key" data-key=";" data-touch="3">;</span><span class="chip-val">-</span></div>
+        </div>
+        <div class="hud-side op">
+          <span class="hud-name">相手</span>
+          <span class="hud-stars" id="hud-op-stars">★0</span>
+        </div>
+      </header>
+
+      <div id="stage"><canvas id="field"></canvas></div>
+
+      <!-- スマホ用の操作（タッチしたときだけ表示） -->
+      <div id="touch-controls">
+        <div id="stick-zone">
+          <div id="stick-base"><div id="stick-knob"></div></div>
+        </div>
+        <div id="action-buttons">
+          <button class="act skill" type="button" data-skill="3"><span class="act-name">S3</span><span class="act-val"></span></button>
+          <button class="act skill" type="button" data-skill="2"><span class="act-name">S2</span><span class="act-val"></span></button>
+          <button class="act skill" type="button" data-skill="1"><span class="act-name">S1</span><span class="act-val"></span></button>
+          <button class="act shot" type="button" id="btn-shot"><span class="act-name">SHOT</span></button>
+        </div>
+      </div>
+
+      <div class="overlay" id="countdown"><span id="countdown-num"></span></div>
+
+      <div class="overlay" id="result">
+        <div class="panel result">
+          <h2 id="result-title"></h2>
+          <p id="result-sub" role="status"></p>
+          <div class="row">
+            <button class="btn ghost" type="button" data-action="leave">退出する</button>
+            <button class="btn primary" type="button" id="rematch-btn">もう一度</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script src="/socket.io/socket.io.min.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
