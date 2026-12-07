@@ -1,5 +1,5 @@
 // 入力（キーボードとタッチ）。最後に使ったほうへ自動で切りかえる。
-// 移動は「自分の画面での向き」（右が+x、上が-y）でハンドラへ渡す。
+// 移動の向きは vector() で読む（試合画面が 1/60 秒ごとに読む）。「自分の画面での向き」で、右が+x、上が-y。
 
 const MOVE_KEYS = {
   KeyW: [0, -1],
@@ -22,7 +22,6 @@ const isTextInput = (t) => t && t.closest && t.closest('input, textarea');
 
 export class Input {
   /**
-   * @param h.onMove (x, y) => void   移動の向き（長さ1以下）
    * @param h.onShot () => void
    * @param h.onSkill (n) => void      n は 1〜3
    * @param h.onModeChange ('key' | 'touch') => void
@@ -50,7 +49,6 @@ export class Input {
     if (on) {
       // 決定ボタンなどにフォーカスが残っていると Space で押されてしまうので外す
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-      this.emitMove();
     } else {
       this.releaseStick();
     }
@@ -64,8 +62,9 @@ export class Input {
     if (this.h.onModeChange) this.h.onModeChange(mode);
   }
 
-  /** キーとスティックを合わせた移動の向き */
+  /** キーとスティックを合わせた移動の向き（無効のときは 0） */
   vector() {
+    if (!this.enabled) return { x: 0, y: 0 };
     let x = 0;
     let y = 0;
     for (const code of this.keys) {
@@ -82,12 +81,6 @@ export class Input {
     return { x, y };
   }
 
-  emitMove() {
-    if (!this.enabled) return;
-    const v = this.vector();
-    this.h.onMove(v.x, v.y);
-  }
-
   // ---------- キーボード ----------
   bindKeyboard() {
     window.addEventListener('keydown', (e) => {
@@ -95,10 +88,7 @@ export class Input {
       const code = e.code;
       if (MOVE_KEYS[code]) {
         e.preventDefault();
-        if (!this.keys.has(code)) {
-          this.keys.add(code);
-          this.emitMove();
-        }
+        this.keys.add(code);
         this.setMode('key');
         return;
       }
@@ -117,16 +107,12 @@ export class Input {
       }
     });
     window.addEventListener('keyup', (e) => {
-      if (MOVE_KEYS[e.code]) {
-        this.keys.delete(e.code);
-        this.emitMove();
-      }
+      if (MOVE_KEYS[e.code]) this.keys.delete(e.code);
       if (this.enabled && SHOT_KEYS.has(e.code)) e.preventDefault();
     });
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.releaseStick();
-      this.emitMove();
     });
   }
 
@@ -181,7 +167,6 @@ export class Input {
     }
     this.stick.x = dx;
     this.stick.y = dy;
-    this.emitMove();
   }
 
   releaseStick() {
@@ -193,7 +178,6 @@ export class Input {
     this.base.style.left = '';
     this.base.style.top = '';
     this.base.style.bottom = '';
-    this.emitMove();
   }
 
   // ---------- ショット・スキルのボタン（右下） ----------

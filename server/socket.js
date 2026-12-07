@@ -1,6 +1,7 @@
 'use strict';
 // Socket.io のイベント受付。回数制限とエラー処理をしてから部屋管理（rooms.js）へ渡す
 
+const { performance } = require('node:perf_hooks');
 const { createRateLimiter } = require('./util/rateLimit');
 
 /**
@@ -9,9 +10,8 @@ const { createRateLimiter } = require('./util/rateLimit');
  *   leave                 … 退出
  *   confirm { char }      … キャラ決定
  *   rematch               … もう一度
- *   input   { mx, my }    … 移動入力（自分の画面での向き、長さ1以下）
- *   shot                  … 通常ショット
- *   skill   { n }         … スキル（1〜3）
+ *   in      [最初の番号, mx, my, a, ...] … 番号つきの入力（移動の向き＋ボタン。server/game/match.js 参照）
+ *   pg                    … 遅れ（ping）を測る（返事 { t: サーバー時刻 }）
  * サーバー → クライアントのイベント
  *   hello { config }      … 接続直後に設定を送る
  *   room  { phase, you, players, countdownMs, result, notice }
@@ -44,9 +44,8 @@ function attachSocketHandlers(io, rooms, cfg) {
     handle('leave', () => rooms.leave(socket));
     handle('confirm', (d) => rooms.confirm(socket, field(d, 'char')));
     handle('rematch', () => rooms.rematch(socket));
-    handle('input', (d) => rooms.input(socket, d));
-    handle('shot', () => rooms.shot(socket));
-    handle('skill', (d) => rooms.skill(socket, field(d, 'n')));
+    handle('in', (d) => rooms.inputs(socket, d));
+    handle('pg', () => ({ ok: true, t: Math.round(performance.now()) }));
 
     socket.on('disconnect', () => rooms.leave(socket));
   });

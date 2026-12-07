@@ -9,6 +9,7 @@ export class Hud {
     this.chips = [1, 2, 3].map((n) => document.querySelector(`.chip[data-skill="${n}"]`));
     this.buttons = [1, 2, 3].map((n) => document.querySelector(`.act.skill[data-skill="${n}"]`));
     this.shotBtn = document.getElementById('btn-shot');
+    this.ping = document.getElementById('hud-ping');
     this.memo = new WeakMap();
     this.char = null;
   }
@@ -68,32 +69,62 @@ export class Hud {
     }
   }
 
-  update(snap, mySlot) {
+  /**
+   * @param snap   最新のスナップショット（星の数）
+   * @param pred   予測している自機（クールダウンはこちらを使うので、押した瞬間に変わる）。無ければ snap の値
+   * @param mySlot 自分のスロット
+   * @param rtt    往復の遅れ（ミリ秒）
+   */
+  update(snap, pred, mySlot, rtt) {
+    this.updatePing(rtt);
     if (!snap) return;
-    const me = snap.p[mySlot];
+    const sp = snap.p[mySlot];
     const op = snap.p[1 - mySlot];
-    if (!me || !op) return;
-    this.setText(this.myStars, `★${me.s}`);
+    if (!sp || !op) return;
+    this.setText(this.myStars, `★${sp.s}`);
     this.setText(this.opStars, `★${op.s}`);
 
-    const ch = this.cfg.characters[me.c];
+    const ch = this.cfg.characters[sp.c];
     if (!ch) return;
+    const pt = pred ? pred.pt : sp.pt;
+    const skillReadyAt = pred ? pred.skillReadyAt : sp.kr;
+    const shotRemain = Math.max(0, (pred ? pred.shotReadyAt : sp.sr) - pt);
     for (let i = 0; i < 3; i++) {
       const need = this.cfg.skills.unlockStars[i];
+      const remain = Math.max(0, skillReadyAt[i] - pt);
       let state = 'ready';
       let text = 'OK';
       let ratio = 0;
-      if (me.s < need) {
+      if (sp.s < need) {
         state = 'locked'; // まだ使えない：必要な星の数を出す
         text = `★${need}`;
-      } else if (me.k[i] > 0) {
+      } else if (remain > 0) {
         state = 'cooling';
-        text = me.k[i].toFixed(1);
-        ratio = Math.min(1, me.k[i] / ch.skills[i].cooldown);
+        text = remain.toFixed(1);
+        ratio = Math.min(1, remain / ch.skills[i].cooldown);
       }
       this.apply(this.chips[i], state, text, ratio);
       this.apply(this.buttons[i], state, state === 'ready' ? '' : text, ratio);
     }
-    this.apply(this.shotBtn, me.sc > 0 ? 'cooling' : 'ready', '', Math.min(1, me.sc / this.cfg.shot.cooldown));
+    this.apply(this.shotBtn, shotRemain > 0 ? 'cooling' : 'ready', '', Math.min(1, shotRemain / this.cfg.shot.cooldown));
+  }
+
+  /** 遅れの表示（100ms 未満は緑、200ms 未満は黄、それ以上は赤） */
+  updatePing(rtt) {
+    const el = this.ping;
+    if (!el) return;
+    if (rtt === null || rtt === undefined) {
+      this.setText(el, '');
+      return;
+    }
+    const ms = Math.round(rtt);
+    this.setText(el, `${ms}ms`);
+    const level = ms < 100 ? 'good' : ms < 200 ? 'fair' : 'bad';
+    const m = this.memoOf(el);
+    if (m.level !== level) {
+      el.classList.remove('good', 'fair', 'bad');
+      el.classList.add(level);
+      m.level = level;
+    }
   }
 }

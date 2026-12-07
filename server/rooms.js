@@ -138,31 +138,11 @@ class RoomManager {
 
   // ---------- 試合中の入力（中身のチェックは Match が行う） ----------
 
-  /** 試合中（またはカウントダウン中）の部屋と自分のスロットを返す */
-  matchOf(socket, allowCountdown) {
+  /** 番号つきの入力（移動・ショット・スキル）。試合中だけ受け付ける */
+  inputs(socket, data) {
     const m = this.members.get(socket.id);
-    if (!m || !m.room.match) return null;
-    const ph = m.room.phase;
-    if (ph === PHASE.PLAYING || (allowCountdown && ph === PHASE.COUNTDOWN)) return { match: m.room.match, slot: m.slot };
-    return null;
-  }
-
-  /** 移動入力（カウントダウン中も受け付けて、開始の瞬間から動けるようにする） */
-  input(socket, data) {
-    const g = this.matchOf(socket, true);
-    if (!g || !data || typeof data !== 'object') return;
-    if (typeof data.mx !== 'number' || typeof data.my !== 'number') return;
-    g.match.setInput(g.slot, data.mx, data.my);
-  }
-
-  shot(socket) {
-    const g = this.matchOf(socket, false);
-    if (g) g.match.requestShot(g.slot);
-  }
-
-  skill(socket, n) {
-    const g = this.matchOf(socket, false);
-    if (g) g.match.requestSkill(g.slot, n);
+    if (!m || m.room.phase !== PHASE.PLAYING) return;
+    m.room.match.pushInputs(m.slot, data);
   }
 
   // ---------- ループから呼ばれる ----------

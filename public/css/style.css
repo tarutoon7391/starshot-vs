@@ -263,6 +263,10 @@ kbd {
 .hud-name { font-size: 11px; color: var(--muted); }
 .me .hud-name { color: var(--mine); }
 .op .hud-name { color: var(--enemy); }
+.ping { margin-right: 6px; font: 600 10px/1 ui-monospace, Consolas, monospace; }
+.ping.good { color: #7cff9b; }
+.ping.fair { color: var(--star); }
+.ping.bad { color: var(--enemy); }
 .hud-stars { font-size: 18px; font-weight: 800; color: var(--star); }
 
 .hud-skills { display: flex; gap: 6px; }

@@ -100,7 +100,7 @@ export class Renderer {
   }
 
   /**
-   * @param state 補間ずみの状態（まだ無ければ null）
+   * @param state 描く状態（public/js/world.js が作る。まだ無ければ null）
    * @param view  { mySlot, now, hits, hitAt }
    */
   draw(state, view) {

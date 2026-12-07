@@ -22,6 +22,8 @@ function createGameServer(opts = {}) {
   app.disable('x-powered-by');
   app.get('/healthz', (req, res) => res.type('text').send('ok')); // Railway のヘルスチェック用
   app.use(express.static(path.join(__dirname, '..', 'public')));
+  // サーバーとブラウザで共通の計算（自機の予測に使う）
+  app.use('/shared', express.static(path.join(__dirname, '..', 'shared')));
 
   const httpServer = http.createServer(app);
   const io = new Server(httpServer, {

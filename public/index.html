@@ -92,7 +92,7 @@
           <div class="chip" data-skill="3"><span class="chip-key" data-key=";" data-touch="3">;</span><span class="chip-val">-</span></div>
         </div>
         <div class="hud-side op">
-          <span class="hud-name">相手</span>
+          <span class="hud-name"><span class="ping" id="hud-ping" title="通信の往復の遅れ"></span>相手</span>
           <span class="hud-stars" id="hud-op-stars">★0</span>
         </div>
       </header>
@@ -129,6 +129,7 @@
   </main>
 
   <script src="/socket.io/socket.io.min.js"></script>
+  <script src="/shared/sim.js"></script>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

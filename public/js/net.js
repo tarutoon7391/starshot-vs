@@ -1,15 +1,13 @@
-// サーバーとの通信（Socket.io）。移動入力は変わったときだけ、最大で1秒に30回まで送る
-
-const INPUT_INTERVAL_MS = 1000 / 30;
+// サーバーとの通信（Socket.io）と、遅れ（ping）の測定
 
 export class Net {
   constructor() {
-    // io は /socket.io/socket.io.min.js が用意するグローバル関数
-    this.socket = window.io({ reconnectionDelayMax: 3000 });
-    this.pendingInput = null;
-    this.lastInput = null;
-    this.lastInputAt = 0;
-    this.inputTimer = 0;
+    // io は /socket.io/socket.io.min.js が用意するグローバル関数。
+    // 最初から WebSocket でつなぐ（つながらない環境では自動でポーリングに切りかえる）
+    this.socket = window.io({ transports: ['websocket', 'polling'], tryAllTransports: true, reconnectionDelayMax: 3000 });
+    this.maxPerMessage = 12;
+    this.rtt = null; // 往復の遅れ（ミリ秒）
+    this.pingTimer = 0;
   }
 
   on(event, fn) {
@@ -37,41 +35,30 @@ export class Net {
     this.socket.emit('rematch');
   }
 
-  shot() {
-    this.socket.emit('shot');
-  }
-
-  skill(n) {
-    this.socket.emit('skill', { n });
-  }
-
-  /** 移動入力（自分の画面での向き。上が -y）。送りすぎないよう間引く */
-  sendInput(mx, my) {
-    this.pendingInput = { mx: Math.round(mx * 100) / 100, my: Math.round(my * 100) / 100 };
-    if (this.inputTimer) return;
-    const wait = this.lastInputAt + INPUT_INTERVAL_MS - performance.now();
-    if (wait > 0) {
-      this.inputTimer = setTimeout(() => {
-        this.inputTimer = 0;
-        this.flushInput();
-      }, wait);
-    } else {
-      this.flushInput();
+  /** 番号つきの入力をまとめて送る。形：[最初の番号, mx, my, a, mx, my, a, ...] */
+  sendInputs(list) {
+    for (let i = 0; i < list.length; i += this.maxPerMessage) {
+      const part = list.slice(i, i + this.maxPerMessage);
+      const data = [part[0].q];
+      for (const p of part) data.push(p.mx, p.my, p.a);
+      this.socket.emit('in', data);
     }
   }
 
-  flushInput() {
-    const v = this.pendingInput;
-    if (!v) return;
-    this.pendingInput = null;
-    if (this.lastInput && v.mx === this.lastInput.mx && v.my === this.lastInput.my) return;
-    this.socket.emit('input', v);
-    this.lastInput = v;
-    this.lastInputAt = performance.now();
+  /** 遅れを定期的に測る（画面の表示用） */
+  startPing(intervalMs) {
+    clearInterval(this.pingTimer);
+    this.pingTimer = setInterval(() => this.ping(), intervalMs);
+    this.ping();
   }
 
-  /** 新しい試合の前に呼ぶ（同じ入力でも必ず1回は送り直すため） */
-  resetInput() {
-    this.lastInput = null;
+  ping() {
+    if (!this.socket.connected) return;
+    const t0 = performance.now();
+    this.socket.timeout(5000).emit('pg', (err) => {
+      if (err) return;
+      const rtt = performance.now() - t0;
+      this.rtt = this.rtt === null ? rtt : this.rtt * 0.7 + rtt * 0.3;
+    });
   }
 }

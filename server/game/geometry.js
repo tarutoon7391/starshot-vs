@@ -23,11 +23,4 @@ function circleRectHit(cx, cy, cr, rx, ry, rw, rh) {
   return dx * dx + dy * dy <= cr * cr;
 }
 
-/** 角度の差を -π〜π にそろえる */
-function wrapAngle(a) {
-  while (a > Math.PI) a -= Math.PI * 2;
-  while (a < -Math.PI) a += Math.PI * 2;
-  return a;
-}
-
-module.exports = { clamp, circleHit, circleRectHit, wrapAngle };
+module.exports = { clamp, circleHit, circleRectHit };

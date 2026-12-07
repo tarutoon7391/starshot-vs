@@ -23,17 +23,21 @@ let resultTimer = 0;
 net.on('hello', ({ config }) => {
   if (cfg) return; // 再接続のときは作り直さない
   cfg = config;
+  const ACT = window.StarShotSim.ACT;
+  net.maxPerMessage = cfg.net.maxInputsPerMessage;
+  net.startPing(cfg.net.pingIntervalMs);
   screens.applyConfig(cfg, pickChar);
-  view = new GameView(cfg);
+  view = new GameView(cfg, net);
+  // ショット・スキルは次の入力（1/60 秒ごと）に入れて送る。自機の予測でその場ですぐ弾が出る
   input = new Input({
-    onMove: (x, y) => net.sendInput(x, y),
-    onShot: () => net.shot(),
-    onSkill: (n) => net.skill(n),
+    onShot: () => view.queueAction(ACT.SHOT),
+    onSkill: (n) => view.queueAction(ACT.SHOT << n),
     onModeChange: (mode) => {
       view.hud.setMode(mode);
       view.resize();
     },
   });
+  view.input = input;
   view.hud.setMode(input.mode);
 });
 
@@ -70,7 +74,6 @@ net.on('room', (room) => {
     case 'countdown':
       if (prev !== 'countdown') {
         stopGame();
-        net.resetInput();
         view.start(mySlot, room.players[mySlot].char || myChar);
         input.setEnabled(true);
       }
@@ -79,17 +82,18 @@ net.on('room', (room) => {
       break;
 
     case 'playing':
+      view.beginPlay();
       screens.show('game');
       break;
 
     case 'result':
       input.setEnabled(false);
       if (prev !== 'result') {
-        view.showHits(room.result.hits);
+        view.endPlay(room.result.hits);
         screens.setResult(room.result, mySlot);
         clearTimeout(resultTimer);
-        // 当たった瞬間が画面に出るのを少し待ってから結果を出す
-        resultTimer = setTimeout(() => screens.showResult(), cfg.net.interpDelayMs + 600);
+        // 当たった場所が光るのを少し見せてから結果を出す
+        resultTimer = setTimeout(() => screens.showResult(), 700);
       }
       screens.setRematchStatus(room, mySlot);
       break;
