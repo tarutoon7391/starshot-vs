@@ -73,35 +73,42 @@ npm test
 
 ## Railway へのデプロイ
 
-設定は `railway.json` に書いてある（ビルダー Railpack・`npm start`・ヘルスチェック `/healthz`・リージョン シンガポール・レプリカ1つ）。
-`PORT` は Railway が自動で渡すので、環境変数の設定は不要。
+**本番 URL：https://starshot-vs-production.up.railway.app**
 
-### A. GitHub から（push するたびに自動デプロイ）
+- Railway プロジェクト `starshot-vs`・サービス `starshot-vs`（production 環境）
+- GitHub 連携はしていない。手元のファイルを CLI でアップロードしてデプロイする（`git push` とは別）
 
-1. GitHub に `starshot-vs` リポジトリを作って push する
-   ```powershell
-   git remote add origin https://github.com/<ユーザー名>/starshot-vs.git
-   git push -u origin main
-   ```
-2. Railway で New Project → Deploy from GitHub repo → `starshot-vs` を選ぶ
-3. サービスの Settings → Networking → **Generate Domain** で URL を発行
-4. 発行された URL をスマホと PC で開き、同じ合言葉で入室
-
-### B. Railway CLI から（手元のファイルをそのままアップロード）
+### 更新のしかた（PowerShell）
 
 ```powershell
-npm i -g @railway/cli   # 初回だけ
-railway login
-railway init            # 新しいプロジェクトを作る
-railway up --ci         # アップロードしてデプロイ
-railway domain          # URL を発行
+cd $HOME\Desktop\starshot-vs
+$env:Path = "$HOME\Desktop\図書室パッケージ開発\node-v24.16.0-win-x64;$env:Path"
+npm test                                  # 先にテスト
+railway up --ci --service starshot-vs     # アップロードしてデプロイ（ヘルスチェックが通れば完了）
+git push                                  # GitHub にも反映
 ```
+
+初めての PC では `npm i -g @railway/cli` → `railway login` → `railway link`（プロジェクト `starshot-vs` を選ぶ）を先にする。
+
+### サービスの設定（Railway のダッシュボードで設定済み）
+
+`railway.json`（Config as Code）は 2026-12-01 で使えなくなったため、設定はサービスに直接入れてある。
+変えるときはダッシュボードのサービス → Settings から。
+
+| 項目 | 値 |
+|---|---|
+| ビルダー | Railpack |
+| 起動コマンド | `npm start` |
+| ヘルスチェック | `/healthz`（60秒） |
+| 再起動 | 失敗したとき（最大5回） |
+| リージョン・台数 | シンガポール（asia-southeast1）・**1台** |
+| 環境変数 | なし（`PORT` は Railway が自動で渡す） |
 
 ### 注意
 
 - 部屋と試合はサーバーのメモリにあるので、**レプリカは必ず1つ**にする（2つ以上だと同じ合言葉でも別の部屋になる）
-- 再デプロイすると、その時点の部屋と試合は消える
-- 日本から遊ぶなら遅延の少ないアジアのリージョンがよい。変えるときは `railway.json` の `multiRegionConfig` を書きかえる
+- 再デプロイすると、その時点の部屋と試合は消える（遊んでいる人は切断されてロビーに戻る）
+- リージョンは日本から近いシンガポールにしてある（アメリカだと遅延が約2倍になる）
 
 ---
 
@@ -110,7 +117,6 @@ railway domain          # URL を発行
 | ファイル | 役割 |
 |---|---|
 | `package.json` | 依存パッケージと `npm start` / `npm test` の定義 |
-| `railway.json` | Railway のビルド・起動・ヘルスチェック・リージョンの設定 |
 | `config/game.js` | **調整用の値をすべてまとめた設定**（クライアントにもそのまま送る） |
 | `server/index.js` | 起動口。`PORT` で待ち受ける |
 | `server/app.js` | Express（静的配信・`/healthz`）と Socket.io とゲームループを組み立てる |
