@@ -21,6 +21,7 @@ function explode(match, b) {
   match.explosions.push({
     id: match.nextId(),
     owner: b.owner,
+    key: b.key, // どの弾の爆発か（ブラウザが先に出した爆発と照らし合わせる）
     x: b.x,
     y: b.y,
     r: b.blastRadius,

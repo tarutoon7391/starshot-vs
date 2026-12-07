@@ -89,7 +89,7 @@ net.on('room', (room) => {
     case 'result':
       input.setEnabled(false);
       if (prev !== 'result') {
-        view.endPlay(room.result.hits);
+        view.endPlay(room.result);
         screens.setResult(room.result, mySlot);
         clearTimeout(resultTimer);
         // 当たった場所が光るのを少し見せてから結果を出す

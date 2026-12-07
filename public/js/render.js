@@ -14,34 +14,49 @@ const COLOR = {
   bomb: '#ffb13d',
 };
 
-/** 自機を図形で描く（circle / square / triangle）。facing は弾が進む y の向き */
+/**
+ * 自機を図形で描く（circle / square / triangle）。facing は弾が進む y の向き。
+ * ring（印の色）を渡したとき（試合中）は、当たり判定の円（半径 r）を半透明の円と輪で見せ、図形はその中に収める。
+ * 弾がこの輪に触れたら当たり。ring が無いとき（キャラ選択のアイコン）は図形を大きく描く。
+ */
 export function drawShip(ctx, shape, x, y, r, facing, fill, ring) {
   ctx.save();
   ctx.translate(x, y);
+  if (ring) {
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  const k = ring ? 0.72 : 1; // 当たり判定の円の中に収める
   ctx.fillStyle = fill;
   ctx.beginPath();
   if (shape === 'square') {
-    const s = r * 0.92;
+    const s = r * 0.92 * k;
     ctx.rect(-s, -s, s * 2, s * 2);
   } else if (shape === 'triangle') {
-    ctx.moveTo(0, facing * r * 1.3);
-    ctx.lineTo(r * 1.1, -facing * r * 0.85);
-    ctx.lineTo(-r * 1.1, -facing * r * 0.85);
+    const t = ring ? 0.7 : 1; // 三角は角が外へ出やすいので、さらに小さめ（角が円の内側に入る大きさ）
+    ctx.moveTo(0, facing * r * 1.3 * t);
+    ctx.lineTo(r * 1.1 * t, -facing * r * 0.85 * t);
+    ctx.lineTo(-r * 1.1 * t, -facing * r * 0.85 * t);
     ctx.closePath();
   } else {
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.arc(0, 0, r * k, 0, Math.PI * 2);
   }
   ctx.fill();
   // 砲口（向きがわかるように）
   ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
   ctx.beginPath();
-  ctx.arc(0, facing * r * 0.45, r * 0.24, 0, Math.PI * 2);
+  ctx.arc(0, facing * r * 0.45 * k, r * 0.24 * k, 0, Math.PI * 2);
   ctx.fill();
   if (ring) {
+    // 当たり判定の円のふち（線の外側がちょうど半径 r）
     ctx.strokeStyle = ring;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(0, 0, r + 5, 0, Math.PI * 2);
+    ctx.arc(0, 0, r - 1, 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.restore();

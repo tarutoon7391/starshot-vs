@@ -28,6 +28,7 @@ function breakBox(match, box, owner) {
   match.stars.push({
     id: match.nextId(),
     owner,
+    box: box.id, // どの箱から出た星か（ブラウザが先に出した星と照らし合わせる）
     x: box.x,
     y: box.y,
     vy: owner === 0 ? star.fallSpeed : -star.fallSpeed, // スロット0は下側、スロット1は上側の陣地

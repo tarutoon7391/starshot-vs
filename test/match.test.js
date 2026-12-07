@@ -5,6 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Match } = require('../server/game/match');
 const { spawnBox } = require('../server/game/field');
+const { spawnBullet } = require('../server/game/bullets');
 const { createRng } = require('../server/game/rng');
 const { makeConfig, NO_BOXES, DT, driver, ACT } = require('./helpers');
 
@@ -59,17 +60,24 @@ test('入力をまとめて大量に送っても、時間以上には進めな�
 
 test('少し遅れてまとめて届いた入力は、その場で追いつく', () => {
   const m = newMatch();
-  const d = driver(m).hold(0, 1, 0);
-  d.mute(0).run(5 * DT); // 5ステップのあいだ入力が届かない
+  const d = driver(m);
+  d.run(10 * DT); // 止まったまま入力を送る（入力とステップの対応が決まる）
   const p = m.players[0];
+  d.hold(0, 1, 0).mute(0);
+  const late = [];
+  for (let i = 0; i < 5; i++) {
+    late.push(d.make(0)); // 作ったが、5ステップのあいだ届かない
+    d.step();
+  }
   assert.equal(p.x, W / 2);
   // 遅れていた5つ＋今回の1つが一度に届く
-  const data = [1];
-  for (let i = 0; i < 6; i++) data.push(1, 0, 0);
+  const data = [late[0].q];
+  for (const l of late) data.push(l.mx, l.my, l.a);
   m.pushInputs(0, data);
-  m.step(DT);
+  d.mute(0, false).step();
   assert.ok(Math.abs(p.x - (W / 2 + cfg.player.speed * 6 * DT)) < 1e-6, `x=${p.x}`);
-  assert.equal(p.lastSeq, 6);
+  assert.equal(p.lastSeq, 16);
+  assert.equal(p.judged, m.tick, '判定も今のステップまで追いついた');
   assert.ok(Math.abs(p.vx - cfg.player.speed) < 1e-6, `まとめて処理しても速さは1入力あたりで出す vx=${p.vx}`);
 });
 
@@ -136,14 +144,108 @@ test('スキルは星の数とクールダウンをサーバーで確かめる',
 
 test('処理しきれずに捨てた入力のボタンは、次の入力へ引きつがれる', () => {
   const m = newMatch();
-  m.players[0].budget = -100; // しばらく処理できない状態にする
+  // 10ステップぶんの入力が一度に届く（処理できるのは1つ。残りは2つまで残して捨てる）
   const data = [1];
   for (let i = 0; i < 10; i++) data.push(0, 0, i === 1 ? ACT.SHOT : 0);
   m.pushInputs(0, data);
-  m.step(DT);
-  m.players[0].budget = 0;
   for (let i = 0; i < 5; i++) m.step(DT);
   assert.equal(m.bullets.length, 1, 'ショットは捨てられていない');
+});
+
+/** スロット1の弾を、スロット0の自機の真上 dy の所から真下へ飛ばす */
+function aimAt(m, dy) {
+  const p = m.players[0];
+  return spawnBullet(m, 1, { kind: 'normal', x: p.x, y: p.y - dy, vx: 0, vy: cfg.shot.speed, r: cfg.shot.radius }, 999);
+}
+
+test('被弾は入力のステップで判定する：画面でよけた弾は、入力が遅れて届いても当たらない', () => {
+  // 止まっていたら当たる弾であることを確かめる
+  const still = newMatch();
+  const ds = driver(still);
+  ds.run(10 * DT);
+  aimAt(still, 60);
+  ds.run(0.5);
+  assert.ok(still.result, '止まっていたら当たる');
+
+  // 同じ弾を右へよける。ただし、よける入力は9ステップのあいだ届かず、あとでまとめて届く
+  const m = newMatch();
+  const d = driver(m);
+  d.run(10 * DT);
+  aimAt(m, 60);
+  d.hold(0, 1, 0).mute(0);
+  const late = [];
+  for (let i = 0; i < 9; i++) {
+    late.push(d.make(0));
+    d.step();
+  }
+  assert.equal(m.result, null, '入力が届くまでは判定を待つ');
+  const data = [late[0].q];
+  for (const l of late) data.push(l.mx, l.my, l.a);
+  m.pushInputs(0, data);
+  d.mute(0, false).run(0.5);
+  assert.equal(m.result, null, 'よけた入力のステップどうしで比べるので当たらない');
+});
+
+test('入力が届かないプレイヤーも、待ちすぎずにその場の位置で判定する（無敵にならない）', () => {
+  const m = newMatch();
+  const d = driver(m);
+  d.run(10 * DT);
+  d.mute(0); // ここから入力を送らない
+  aimAt(m, 60);
+  d.run(1);
+  assert.ok(m.result, '当たる');
+  assert.equal(m.result.winner, 1);
+  // 判定を待つのは inputBurstMax ステップまで
+  assert.ok(m.tick - m.players[0].judged <= cfg.net.inputBurstMax);
+});
+
+test('一度止まって判定が遅れたままになっても、少しずつ今に追いつく', () => {
+  const m = newMatch();
+  const d = driver(m).hold(0, 0.1, 0); // 壁に着かない速さ
+  d.run(10 * DT);
+  // 15ステップぶんブラウザが止まり（タブを隠したなど）、そのあいだ入力は作られない。番号は続きから
+  d.mute(0).run(15 * DT);
+  d.mute(0, false);
+  const p = m.players[0];
+  d.step();
+  assert.ok(m.tick - p.judged >= 9, `止まった直後は遅れている ${m.tick - p.judged}`);
+  d.run(3);
+  assert.ok(m.tick - p.judged <= 1, `3秒後には追いついている ${m.tick - p.judged}`);
+  assert.ok(Math.abs(p.vx - cfg.player.speed * 0.1) < 1e-6, `動きは止まっていない vx=${p.vx}`);
+});
+
+test('届かなかった入力（番号の飛び）があっても、判定の遅れは残らない', () => {
+  const m = newMatch();
+  const d = driver(m).hold(0, 0.1, 0);
+  d.run(10 * DT);
+  // 5つの入力が途中で失われた（番号は使われたが届かない）
+  d.mute(0);
+  for (let i = 0; i < 5; i++) {
+    d.make(0);
+    d.step();
+  }
+  d.mute(0, false);
+  const p = m.players[0];
+  d.step();
+  assert.ok(m.tick - p.judged <= 1, `すぐ今に戻る ${m.tick - p.judged}`);
+  d.run(0.5);
+  assert.ok(m.tick - p.judged <= 1);
+  assert.ok(Math.abs(p.vx - cfg.player.speed * 0.1) < 1e-6, `動きは止まっていない vx=${p.vx}`);
+});
+
+test('決着したら、当たった瞬間の位置（frame）を返す', () => {
+  const m = newMatch();
+  const d = driver(m);
+  d.run(10 * DT);
+  aimAt(m, 60);
+  d.run(0.5);
+  const { frame, hits } = m.result;
+  assert.equal(hits[0].slot, 0);
+  assert.deepEqual(frame.p[0], [hits[0].x, hits[0].y]);
+  const b = frame.bu.find((x) => x[4] === 1);
+  assert.ok(b, 'その瞬間の相手の弾がある');
+  const dist = Math.hypot(b[1] - frame.p[0][0], b[2] - frame.p[0][1]);
+  assert.ok(dist <= cfg.player.radius + b[3] + 0.2, `弾が自機に重なっている dist=${dist}`);
 });
 
 test('箱を壊すと壊した側へ星が落ち、触れると取得できる', () => {

@@ -42,8 +42,11 @@ export class Predictor {
     this.pending = []; // サーバーがまだ処理していない入力 [{ q, mx, my, a }]
     this.times = new Map(); // 入力番号 → その入力を作った時刻
     this.bullets = new Map(); // key → 予測した自分の弾（サーバーから届くまでの間だけ使う）
-    this.lead = null; // 「自分の入力がサーバーで処理される時刻 − 入力を作った時刻」の見積もり（ミリ秒）
+    this.lead = null; // 「自分の入力がサーバーで判定されるステップの時刻 − 入力を作った時刻」の見積もり（ミリ秒）
     this.corr = { x: 0, y: 0 }; // 見た目だけのずれ（少しずつ0へ戻す）
+    this.delta = { x: 0, y: 0 }; // 直前の1ステップで動いた量（ステップの間をなめらかに描くため）
+    this.lastStepAt = 0; // 直前のステップの時刻
+    this.fused = []; // 決められた距離を進んで爆発した自分の爆裂弾 [{ key, x, y }]（world.js が爆発を出す）
   }
 
   /** 試合開始。最新のスナップショットから自機をもらう */
@@ -69,6 +72,8 @@ export class Predictor {
     this.seq += 1;
     const q = this.seq;
     const input = { q, mx: round2(inp.mx), my: round2(inp.my), a: inp.a };
+    const bx = this.me.x;
+    const by = this.me.y;
     let idx = 0;
     Sim.stepPlayer(this.cfg, this.me, input, this.dt, (spec) => {
       const b = Sim.makeBullet(spec);
@@ -76,10 +81,14 @@ export class Predictor {
       this.bullets.set(b.key, b);
       idx += 1;
     });
+    this.delta = { x: this.me.x - bx, y: this.me.y - by };
+    this.lastStepAt = time;
     // 予測した弾も同じステップで動かす（サーバーと同じ順番：弾が出る → 動く）
     for (const [key, b] of this.bullets) {
       Sim.moveBullet(b, this.dt, target);
-      if (Sim.bulletEnd(this.cfg, b)) this.bullets.delete(key);
+      const end = Sim.bulletEnd(this.cfg, b);
+      if (end === 'fuse') this.fused.push({ key, x: b.x, y: b.y });
+      if (end) this.bullets.delete(key);
     }
     this.pending.push(input);
     this.times.set(q, time);
@@ -95,7 +104,8 @@ export class Predictor {
     const made = this.times.get(sp.q);
     if (made !== undefined) {
       const sample = sp.qt - made;
-      this.lead = this.lead === null ? sample : this.lead + (sample - this.lead) * 0.08;
+      // 入力は1つ＝1ステップとして判定されるので、通信がゆらいでもこの値はほぼ一定。変わるのはサーバーが遅れを縮めたときだけなので早めに追う
+      this.lead = this.lead === null ? sample : this.lead + (sample - this.lead) * 0.3;
     }
     for (const q of this.times.keys()) {
       if (q < sp.q) this.times.delete(q);
@@ -131,8 +141,14 @@ export class Predictor {
     this.corr.y *= k;
   }
 
-  /** 描く位置（予測＋見た目のずれ） */
-  display() {
-    return { x: this.me.x + this.corr.x, y: this.me.y + this.corr.y };
+  /** ステップの間の何割まで進んだか（0〜1） */
+  frac(now) {
+    return Math.min(1, Math.max(0, (now - this.lastStepAt) / (this.dt * 1000)));
+  }
+
+  /** 描く位置（予測＋見た目のずれ＋ステップの間の進み） */
+  display(now) {
+    const f = this.frac(now);
+    return { x: this.me.x + this.corr.x + this.delta.x * f, y: this.me.y + this.corr.y + this.delta.y * f };
   }
 }

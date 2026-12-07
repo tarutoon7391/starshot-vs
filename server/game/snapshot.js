@@ -12,8 +12,8 @@ const r1 = (v) => Math.round(v * 10) / 10;
  *   p  … プレイヤー（下の playerState）
  *   bu … 弾 [id, x, y, 半径, 撃った人, 種類, vx, vy, ax, key, 爆発までの残り距離(爆裂弾以外は0)]
  *   bx … 箱 [id, x, y, 1辺, vx]
- *   st … 星 [id, x, y, 持ち主, vy]
- *   ex … 爆発 [id, x, y, 半径, 起こした人, 残りミリ秒]
+ *   st … 星 [id, x, y, 持ち主, vy, 出てきた箱のid]
+ *   ex … 爆発 [id, x, y, 半径, 起こした人, 残りミリ秒, 爆発した弾の key]
  * 弾・箱・星は速さもつけて送り、ブラウザが「いま」の位置へ先読みして描けるようにする。
  */
 function buildSnapshot(match, phase, serverTime) {
@@ -35,14 +35,14 @@ function buildSnapshot(match, phase, serverTime) {
       b.fuseDistance ? r1(b.fuseDistance - b.traveled) : 0,
     ]),
     bx: match.boxes.map((b) => [b.id, r1(b.x), r1(b.y), b.size, b.vx]),
-    st: match.stars.map((s) => [s.id, r1(s.x), r1(s.y), s.owner, s.vy]),
-    ex: match.explosions.map((e) => [e.id, r1(e.x), r1(e.y), e.r, e.owner, Math.round((e.until - match.time) * 1000)]),
+    st: match.stars.map((s) => [s.id, r1(s.x), r1(s.y), s.owner, s.vy, s.box]),
+    ex: match.explosions.map((e) => [e.id, r1(e.x), r1(e.y), e.r, e.owner, Math.round((e.until - match.time) * 1000), e.key]),
   };
 }
 
 /**
  * プレイヤーの状態。自分の画面での予測のやり直しに使うので、位置や時計は丸めずにそのまま送る。
- *   q / qt … 処理した最後の入力番号と、それを処理したサーバー時刻（ミリ秒）
+ *   q / qt … 処理した最後の入力番号と、それを判定したステップのサーバー時刻（ミリ秒）。x / y はこの時刻の位置
  *   pt / sr / kr / bu / bm / af / ae / bq … shared/sim.js のプレイヤーの時計・クールダウン・ブースト・3連射の残り
  *   vx / vy … 直前の移動の速さ（相手の画面での先読み用）
  */

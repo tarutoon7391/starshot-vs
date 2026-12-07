@@ -75,23 +75,16 @@ export class GameView {
     if (this.snap) this.predictor.start(this.mySlot, this.snap);
   }
 
-  /** 決着。サーバーで当たった瞬間の状態で絵を止めて、当たった場所を光らせる */
-  endPlay(hits) {
+  /**
+   * 決着。サーバーで当たった瞬間の位置（result.frame）で絵を止めて、当たった場所を光らせる
+   * @param result { winner, hits: [{ slot, x, y }], frame }
+   */
+  endPlay(result) {
     this.playing = false;
     this.predictor.stop();
-    const now = performance.now();
-    const exact = this.world.build({
-      snap: this.snap,
-      recvAt: this.recvAt,
-      predictor: this.predictor,
-      now,
-      frameMs: 0,
-      mySlot: this.mySlot,
-      exact: true,
-    });
-    this.frozen = exact || this.lastState;
-    this.hits = hits;
-    this.hitAt = now;
+    this.frozen = this.world.buildExact(this.snap, result.frame) || this.lastState;
+    this.hits = result.hits;
+    this.hitAt = performance.now();
   }
 
   stop() {
